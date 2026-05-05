@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Register — Future Self Simulator</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+
+    <div class="auth-wrapper">
+        <div class="auth-card">
+
+            <!-- Logo -->
+            <div class="logo">
+                <h1>🚀 Future Self Simulator</h1>
+                <p>Create your account and start planning.</p>
+            </div>
+
+            <!-- Alert -->
+            <div class="alert alert-error" id="alertError"></div>
+            <div class="alert alert-success" id="alertSuccess"></div>
+
+            <!-- Register Form -->
+            <div class="form-group">
+                <label>Full Name</label>
+                <input type="text" id="name" placeholder="Your full name" />
+            </div>
+
+            <div class="form-group">
+                <label>Email Address</label>
+                <input type="email" id="email" placeholder="you@example.com" />
+            </div>
+
+            <div class="form-group">
+                <label>Password <span style="color:#6c757d;font-size:0.8rem;">(min 6 characters)</span></label>
+                <input type="password" id="password" placeholder="Create a password" />
+            </div>
+
+            <div class="form-group">
+                <label>Weekly Study Hours</label>
+                <input type="number" id="weekly_hours" placeholder="How many hours per week?" min="1" max="168"
+                    value="10" />
+            </div>
+
+            <button class="btn btn-primary" id="registerBtn" onclick="handleRegister()">
+                Create Account
+            </button>
+
+            <p style="text-align:center; margin-top:18px; font-size:0.9rem; color:#6c757d;">
+                Already have an account?
+                <a href="index.html" style="color:#2E75B6; font-weight:600;">
+                    Login here
+                </a>
+            </p>
+
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        // Redirect if already logged in
+        redirectIfLoggedIn();
+
+        async function handleRegister() {
+            const btn = document.getElementById('registerBtn');
+            const alertError = document.getElementById('alertError');
+            const alertSuccess = document.getElementById('alertSuccess');
+
+            const name = document.getElementById('name').value.trim();
+            const email = document.getElementById('email').value.trim();
+            const password = document.getElementById('password').value;
+            const weekly_hours = document.getElementById('weekly_hours').value;
+
+            // Reset alerts
+            alertError.className = 'alert alert-error';
+            alertSuccess.className = 'alert alert-success';
+
+            // Validate
+            if (!name || !email || !password) {
+                alertError.textContent = 'Name, email, and password are required.';
+                alertError.className = 'alert alert-error show';
+                return;
+            }
+
+            if (password.length < 6) {
+                alertError.textContent = 'Password must be at least 6 characters.';
+                alertError.className = 'alert alert-error show';
+                return;
+            }
+
+            // Loading state
+            btn.textContent = 'Creating account...';
+            btn.disabled = true;
+
+            try {
+                const res = await API.register({
+                    name, email, password,
+                    weekly_hours: parseFloat(weekly_hours) || 10
+                });
+
+                if (res.ok) {
+                    // Save session and redirect
+                    Auth.setSession(res.data.token, res.data.user);
+                    alertSuccess.textContent = '✅ Account created! Redirecting...';
+                    alertSuccess.className = 'alert alert-success show';
+
+                    setTimeout(() => {
+                        window.location.href = 'dashboard.html';
+                    }, 1200);
+                } else {
+                    alertError.textContent = res.data.message || 'Registration failed.';
+                    alertError.className = 'alert alert-error show';
+                }
+            } catch (err) {
+                alertError.textContent = 'Cannot connect to server. Make sure the backend is running.';
+                alertError.className = 'alert alert-error show';
+            }
+
+            btn.textContent = 'Create Account';
+            btn.disabled = false;
+        }
+
+        document.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') handleRegister();
+        });
+    </script>
+
+</body>
+
+</html>

@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Plans — Future Self Simulator</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+
+    <div class="app-layout">
+
+        <!-- ── Sidebar ── -->
+        <aside class="sidebar">
+            <div class="sidebar-logo">
+                <h2>🚀 Future Self Simulator</h2>
+                <span>Your growth journey</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html" class="nav-item">
+                    <span class="icon">📊</span> Dashboard
+                </a>
+                <a href="goals.html" class="nav-item">
+                    <span class="icon">🎯</span> Goals
+                </a>
+                <a href="skills.html" class="nav-item">
+                    <span class="icon">⚡</span> Skills
+                </a>
+                <a href="plans.html" class="nav-item active">
+                    <span class="icon">📋</span> Plans
+                </a>
+                <a href="progress.html" class="nav-item">
+                    <span class="icon">📈</span> Progress
+                </a>
+                <a href="future-cv.html" class="nav-item">
+                    <span class="icon">📄</span> Future CV
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="avatar" id="userAvatar">S</div>
+                    <div>
+                        <div class="name" id="userName">Loading...</div>
+                        <div class="email" id="userEmail"></div>
+                    </div>
+                </div>
+                <button class="btn-logout" onclick="handleLogout()">🚪 Logout</button>
+            </div>
+        </aside>
+
+        <!-- ── Main Content ── -->
+        <main class="main-content">
+
+            <div class="page-header">
+                <div>
+                    <h1>📋 My Plans</h1>
+                    <p>Create learning plans and get AI-calculated scenarios</p>
+                </div>
+                <button class="btn btn-primary" style="width:auto;" onclick="openModal()">
+                    + Create New Plan
+                </button>
+            </div>
+
+            <div class="alert" id="pageAlert"></div>
+
+            <!-- Info Banner -->
+            <div style="background:linear-gradient(135deg,#e3f0fb,#f0f7ff);
+                border:1px solid #b3d4f5; border-radius:12px;
+                padding:16px 20px; margin-bottom:24px;
+                display:flex; align-items:center; gap:12px;">
+                <span style="font-size:1.8rem;">🤖</span>
+                <div>
+                    <div style="font-weight:700; color:#1A3C6E; margin-bottom:2px;">
+                        Smart Scenario Calculator
+                    </div>
+                    <div style="font-size:0.85rem; color:#2E75B6;">
+                        When you create a plan, the system automatically calculates your
+                        estimated completion time, success probability, and risk level
+                        based on your current skills.
+                    </div>
+                </div>
+            </div>
+
+            <!-- Plans Container -->
+            <div id="plansContainer">
+                <div class="spinner"></div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ── Create Plan Modal ── -->
+    <div class="modal-overlay" id="planModal">
+        <div class="modal">
+            <button class="modal-close" onclick="closeModal()">✕</button>
+            <h3>📋 Create New Plan</h3>
+
+            <div class="form-group">
+                <label>Plan Name *</label>
+                <input type="text" id="planName" placeholder="e.g. Intensive 6-Month Plan" />
+            </div>
+
+            <div class="form-group">
+                <label>Hours Per Week *</label>
+                <input type="number" id="planHours" min="1" max="80" value="10"
+                    placeholder="How many hours per week?" />
+                <small style="color:#6c757d; font-size:0.78rem;">
+                    More hours = faster progress and better scenario
+                </small>
+            </div>
+
+            <div class="form-group">
+                <label>Focus Area</label>
+                <input type="text" id="planFocus" placeholder="e.g. AI, Data Science, Web Development" />
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="createPlan()">
+                    🚀 Create & Calculate Scenario
+                </button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal()">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        requireAuth();
+
+        const user = Auth.getUser();
+        document.getElementById('userName').textContent = user.name || 'User';
+        document.getElementById('userEmail').textContent = user.email || '';
+        document.getElementById('userAvatar').textContent =
+            (user.name || 'U').charAt(0).toUpperCase();
+
+        function handleLogout() {
+            Auth.clearSession();
+            window.location.href = 'index.html';
+        }
+
+        // ── Load Plans ───────────────────────────────────
+        async function loadPlans() {
+            const container = document.getElementById('plansContainer');
+
+            try {
+                const res = await API.getPlans();
+
+                if (!res.ok) {
+                    container.innerHTML = `<div class="empty-state"><p>Failed to load plans.</p></div>`;
+                    return;
+                }
+
+                const plans = res.data.data;
+
+                if (!plans || plans.length === 0) {
+                    container.innerHTML = `
+          <div class="empty-state" style="margin-top:20px;">
+            <div class="icon">📋</div>
+            <p style="font-size:1.1rem; font-weight:600; margin-bottom:8px;">
+              No plans yet!
+            </p>
+            <p>Create your first plan to see your future scenario.</p>
+          </div>`;
+                    return;
+                }
+
+                container.innerHTML = `
+        <div style="display:grid;
+                    grid-template-columns:repeat(auto-fill,minmax(320px,1fr));
+                    gap:20px;">
+          ${plans.map(p => planCard(p)).join('')}
+        </div>`;
+
+            } catch (err) {
+                container.innerHTML = `<div class="empty-state"><p>Error loading plans.</p></div>`;
+            }
+        }
+
+        // ── Plan Card ────────────────────────────────────
+        function planCard(p) {
+            const riskColor =
+                p.risk_level === 'Low' ? '#28a745' :
+                    p.risk_level === 'Medium' ? '#ffc107' : '#dc3545';
+
+            const riskBg =
+                p.risk_level === 'Low' ? '#e8f5e9' :
+                    p.risk_level === 'Medium' ? '#fff8e1' : '#fde8e8';
+
+            const riskClass =
+                p.risk_level === 'Low' ? 'badge-success' :
+                    p.risk_level === 'Medium' ? 'badge-warning' : 'badge-danger';
+
+            const successPct = parseFloat(p.success_probability) || 0;
+            const successColor =
+                successPct >= 70 ? '#28a745' :
+                    successPct >= 40 ? '#ffc107' : '#dc3545';
+
+            return `
+      <div class="card" style="border-top:4px solid ${riskColor}; position:relative;">
+
+        <!-- Plan Header -->
+        <div style="margin-bottom:16px;">
+          <h3 style="font-size:1.05rem; color:#1A3C6E; margin-bottom:4px;">
+            ${p.name}
+          </h3>
+          <span style="font-size:0.8rem; color:#6c757d;">
+            📌 ${p.focus_area || 'General Learning'}
+          </span>
+        </div>
+
+        <!-- Hours Per Week -->
+        <div style="display:flex; align-items:center; gap:8px;
+                    background:#f8faff; border-radius:8px;
+                    padding:10px 14px; margin-bottom:16px;">
+          <span style="font-size:1.4rem;">⏰</span>
+          <div>
+            <div style="font-size:1.3rem; font-weight:700; color:#1A3C6E;">
+              ${p.hours_per_week}h
+            </div>
+            <div style="font-size:0.75rem; color:#6c757d;">per week</div>
+          </div>
+        </div>
+
+        <!-- Scenario Results -->
+        <div style="background:${riskBg}; border-radius:10px;
+                    padding:14px; margin-bottom:16px;">
+          <div style="font-size:0.8rem; font-weight:700;
+                      color:#6c757d; margin-bottom:10px;
+                      text-transform:uppercase; letter-spacing:0.5px;">
+            🤖 Calculated Scenario
+          </div>
+
+          <div style="display:grid; grid-template-columns:1fr 1fr 1fr; gap:8px;">
+
+            <!-- Estimated Time -->
+            <div style="text-align:center;">
+              <div style="font-size:1.4rem; font-weight:700; color:#1A3C6E;">
+                ${p.estimated_time || 0}
+              </div>
+              <div style="font-size:0.72rem; color:#6c757d;">weeks</div>
+            </div>
+
+            <!-- Success % -->
+            <div style="text-align:center; border-left:1px solid rgba(0,0,0,0.1);
+                        border-right:1px solid rgba(0,0,0,0.1);">
+              <div style="font-size:1.4rem; font-weight:700; color:${successColor};">
+                ${successPct}%
+              </div>
+              <div style="font-size:0.72rem; color:#6c757d;">success</div>
+            </div>
+
+            <!-- Risk -->
+            <div style="text-align:center;">
+              <span class="badge ${riskClass}" style="font-size:0.8rem;">
+                ${p.risk_level || '—'}
+              </span>
+              <div style="font-size:0.72rem; color:#6c757d; margin-top:4px;">
+                risk
+              </div>
+            </div>
+
+          </div>
+
+          <!-- Success Progress Bar -->
+          <div style="margin-top:12px;">
+            <div style="font-size:0.75rem; color:#6c757d; margin-bottom:4px;">
+              Success Probability
+            </div>
+            <div class="progress-bar-wrap">
+              <div class="progress-bar" style="width:${successPct}%;
+                background:linear-gradient(90deg,${successColor},${successColor}aa);">
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Delete Button -->
+        <button class="btn btn-danger btn-sm" style="width:100%;"
+                onclick="deletePlan(${p.plan_id})">
+          🗑️ Delete Plan
+        </button>
+
+      </div>`;
+        }
+
+        // ── Modal Controls ───────────────────────────────
+        function openModal() {
+            document.getElementById('planName').value = '';
+            document.getElementById('planHours').value = 10;
+            document.getElementById('planFocus').value = '';
+            document.getElementById('planModal').classList.add('show');
+        }
+
+        function closeModal() {
+            document.getElementById('planModal').classList.remove('show');
+        }
+
+        // ── Create Plan ──────────────────────────────────
+        async function createPlan() {
+            const name = document.getElementById('planName').value.trim();
+            const hours_per_week = document.getElementById('planHours').value;
+            const focus_area = document.getElementById('planFocus').value.trim();
+
+            if (!name || !hours_per_week) {
+                showAlert('Plan name and hours per week are required.', 'error');
+                return;
+            }
+
+            const btn = document.querySelector('#planModal .btn-primary');
+            btn.textContent = '⏳ Calculating...';
+            btn.disabled = true;
+
+            const res = await API.createPlan({
+                name,
+                hours_per_week: parseFloat(hours_per_week),
+                focus_area
+            });
+
+            btn.textContent = '🚀 Create & Calculate Scenario';
+            btn.disabled = false;
+
+            if (res.ok) {
+                closeModal();
+                showAlert('✅ Plan created and scenario calculated!', 'success');
+                loadPlans();
+            } else {
+                showAlert(res.data.message || 'Failed to create plan.', 'error');
+            }
+        }
+
+        // ── Delete Plan ──────────────────────────────────
+        async function deletePlan(id) {
+            if (!confirm('Delete this plan and its scenario?')) return;
+
+            const res = await API.deletePlan(id);
+            if (res.ok) {
+                showAlert('✅ Plan deleted!', 'success');
+                loadPlans();
+            } else {
+                showAlert('Failed to delete plan.', 'error');
+            }
+        }
+
+        // ── Show Alert ───────────────────────────────────
+        function showAlert(msg, type) {
+            const el = document.getElementById('pageAlert');
+            el.textContent = msg;
+            el.className = `alert alert-${type} show`;
+            setTimeout(() => el.className = 'alert', 3000);
+        }
+
+        loadPlans();
+    </script>
+
+</body>
+
+</html>

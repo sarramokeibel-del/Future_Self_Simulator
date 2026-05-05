@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Skills — Future Self Simulator</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+
+    <div class="app-layout">
+
+        <!-- ── Sidebar ── -->
+        <aside class="sidebar">
+            <div class="sidebar-logo">
+                <h2>🚀 Future Self Simulator</h2>
+                <span>Your growth journey</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html" class="nav-item">
+                    <span class="icon">📊</span> Dashboard
+                </a>
+                <a href="goals.html" class="nav-item">
+                    <span class="icon">🎯</span> Goals
+                </a>
+                <a href="skills.html" class="nav-item active">
+                    <span class="icon">⚡</span> Skills
+                </a>
+                <a href="plans.html" class="nav-item">
+                    <span class="icon">📋</span> Plans
+                </a>
+                <a href="progress.html" class="nav-item">
+                    <span class="icon">📈</span> Progress
+                </a>
+                <a href="future-cv.html" class="nav-item">
+                    <span class="icon">📄</span> Future CV
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="avatar" id="userAvatar">S</div>
+                    <div>
+                        <div class="name" id="userName">Loading...</div>
+                        <div class="email" id="userEmail"></div>
+                    </div>
+                </div>
+                <button class="btn-logout" onclick="handleLogout()">🚪 Logout</button>
+            </div>
+        </aside>
+
+        <!-- ── Main Content ── -->
+        <main class="main-content">
+
+            <div class="page-header">
+                <div>
+                    <h1>⚡ My Skills</h1>
+                    <p>Track your skill levels and weekly progress rate</p>
+                </div>
+                <button class="btn btn-primary" style="width:auto;" onclick="openAddModal()">
+                    + Add Skill
+                </button>
+            </div>
+
+            <div class="alert" id="pageAlert"></div>
+
+            <!-- Two columns: My Skills + Skills Library -->
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:20px;">
+
+                <!-- My Skills -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3>⚡ My Current Skills</h3>
+                    </div>
+                    <div id="mySkillsContainer">
+                        <div class="spinner"></div>
+                    </div>
+                </div>
+
+                <!-- Skills Library -->
+                <div class="card">
+                    <div class="card-header">
+                        <h3>📚 Skills Library</h3>
+                    </div>
+                    <div id="libraryContainer">
+                        <div class="spinner"></div>
+                    </div>
+                </div>
+
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ── Add Skill Modal ── -->
+    <div class="modal-overlay" id="addSkillModal">
+        <div class="modal">
+            <button class="modal-close" onclick="closeAddModal()">✕</button>
+            <h3>➕ Add Skill to Profile</h3>
+
+            <div class="form-group">
+                <label>Select Skill *</label>
+                <select id="selectSkill">
+                    <option value="">-- Choose a skill --</option>
+                </select>
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div class="form-group">
+                    <label>Current Level (0-10)</label>
+                    <input type="number" id="currentLevel" min="0" max="10" step="0.5" value="3" />
+                </div>
+                <div class="form-group">
+                    <label>Weekly Rate (0-10)</label>
+                    <input type="number" id="weeklyRate" min="0" max="10" step="0.1" value="0.5" />
+                </div>
+            </div>
+
+            <p style="font-size:0.8rem; color:#6c757d; margin-bottom:16px;">
+                💡 Weekly Rate = how many levels you improve per week on average
+            </p>
+
+            <div style="display:flex; gap:10px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="addSkill()">
+                    💾 Add Skill
+                </button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeAddModal()">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ── Edit Skill Modal ── -->
+    <div class="modal-overlay" id="editSkillModal">
+        <div class="modal">
+            <button class="modal-close" onclick="closeEditModal()">✕</button>
+            <h3>✏️ Update Skill Level</h3>
+
+            <input type="hidden" id="editSkillId" />
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div class="form-group">
+                    <label>Current Level (0-10)</label>
+                    <input type="number" id="editCurrentLevel" min="0" max="10" step="0.5" />
+                </div>
+                <div class="form-group">
+                    <label>Weekly Rate (0-10)</label>
+                    <input type="number" id="editWeeklyRate" min="0" max="10" step="0.1" />
+                </div>
+            </div>
+
+            <div style="display:flex; gap:10px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="updateSkill()">
+                    💾 Update
+                </button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeEditModal()">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        requireAuth();
+
+        const user = Auth.getUser();
+        document.getElementById('userName').textContent = user.name || 'User';
+        document.getElementById('userEmail').textContent = user.email || '';
+        document.getElementById('userAvatar').textContent =
+            (user.name || 'U').charAt(0).toUpperCase();
+
+        function handleLogout() {
+            Auth.clearSession();
+            window.location.href = 'index.html';
+        }
+
+        let allLibrarySkills = [];
+
+        // ── Load Everything ──────────────────────────────
+        async function loadAll() {
+            const [libraryRes, myRes] = await Promise.all([
+                API.getAllSkills(),
+                API.getMySkills()
+            ]);
+
+            if (libraryRes.ok) {
+                allLibrarySkills = libraryRes.data.data;
+                renderLibrary(allLibrarySkills);
+                populateSelect(allLibrarySkills);
+            }
+
+            if (myRes.ok) {
+                renderMySkills(myRes.data.data);
+            }
+        }
+
+        // ── Render My Skills ─────────────────────────────
+        function renderMySkills(skills) {
+            const el = document.getElementById('mySkillsContainer');
+
+            if (!skills || skills.length === 0) {
+                el.innerHTML = `
+        <div class="empty-state">
+          <div class="icon">⚡</div>
+          <p>No skills added yet.<br/>Click <strong>Add Skill</strong> to start!</p>
+        </div>`;
+                return;
+            }
+
+            el.innerHTML = skills.map(s => {
+                const pct = Math.min(100, Math.round((s.current_level / 10) * 100));
+                const catColor =
+                    s.category === 'AI' ? '#7c3aed' :
+                        s.category === 'Programming' ? '#2563eb' :
+                            s.category === 'Database' ? '#059669' : '#d97706';
+
+                return `
+        <div style="padding:14px 0; border-bottom:1px solid #f0f0f0;">
+          <div style="display:flex; justify-content:space-between;
+                      align-items:center; margin-bottom:8px;">
+            <div>
+              <span style="font-weight:700; font-size:0.95rem;">
+                ${s.skill_name}
+              </span>
+              <span style="background:${catColor}22; color:${catColor};
+                           padding:2px 8px; border-radius:99px;
+                           font-size:0.72rem; font-weight:600;
+                           margin-left:8px;">
+                ${s.category}
+              </span>
+            </div>
+            <div style="display:flex; gap:6px;">
+              <button class="btn btn-outline btn-sm"
+                onclick="openEditModal(
+                  ${s.us_id}, ${s.current_level}, ${s.weekly_rate})">
+                ✏️
+              </button>
+              <button class="btn btn-danger btn-sm"
+                onclick="removeSkill(${s.us_id})">
+                🗑️
+              </button>
+            </div>
+          </div>
+
+          <div style="display:flex; justify-content:space-between;
+                      font-size:0.8rem; color:#6c757d; margin-bottom:6px;">
+            <span>Level ${s.current_level} / 10</span>
+            <span>+${s.weekly_rate}/week</span>
+          </div>
+
+          <div class="progress-bar-wrap">
+            <div class="progress-bar" style="width:${pct}%"></div>
+          </div>
+        </div>`;
+            }).join('');
+        }
+
+        // ── Render Library ───────────────────────────────
+        function renderLibrary(skills) {
+            const el = document.getElementById('libraryContainer');
+
+            // Group by category
+            const grouped = skills.reduce((acc, s) => {
+                if (!acc[s.category]) acc[s.category] = [];
+                acc[s.category].push(s);
+                return acc;
+            }, {});
+
+            el.innerHTML = Object.entries(grouped).map(([cat, items]) => `
+      <div style="margin-bottom:16px;">
+        <div style="font-size:0.8rem; font-weight:700;
+                    color:#6c757d; text-transform:uppercase;
+                    letter-spacing:1px; margin-bottom:8px;">
+          ${cat}
+        </div>
+        ${items.map(s => `
+          <div style="display:flex; justify-content:space-between;
+                      align-items:center; padding:8px 12px;
+                      background:#f8faff; border-radius:8px;
+                      margin-bottom:6px;">
+            <div>
+              <span style="font-weight:600; font-size:0.9rem;">
+                ${s.name}
+              </span>
+              <span style="font-size:0.78rem; color:#6c757d; margin-left:8px;">
+                Difficulty: ${s.difficulty_level}/10
+              </span>
+            </div>
+            <div class="progress-bar-wrap" style="width:80px;">
+              <div class="progress-bar"
+                   style="width:${(s.difficulty_level / 10) * 100}%">
+              </div>
+            </div>
+          </div>`).join('')}
+      </div>`).join('');
+        }
+
+        // ── Populate Select ──────────────────────────────
+        function populateSelect(skills) {
+            const sel = document.getElementById('selectSkill');
+            sel.innerHTML = '<option value="">-- Choose a skill --</option>' +
+                skills.map(s =>
+                    `<option value="${s.skill_id}">${s.name} (${s.category})</option>`
+                ).join('');
+        }
+
+        // ── Modal Controls ───────────────────────────────
+        function openAddModal() {
+            document.getElementById('addSkillModal').classList.add('show');
+        }
+        function closeAddModal() {
+            document.getElementById('addSkillModal').classList.remove('show');
+        }
+        function openEditModal(id, level, rate) {
+            document.getElementById('editSkillId').value = id;
+            document.getElementById('editCurrentLevel').value = level;
+            document.getElementById('editWeeklyRate').value = rate;
+            document.getElementById('editSkillModal').classList.add('show');
+        }
+        function closeEditModal() {
+            document.getElementById('editSkillModal').classList.remove('show');
+        }
+
+        // ── Add Skill ────────────────────────────────────
+        async function addSkill() {
+            const skill_id = document.getElementById('selectSkill').value;
+            const current_level = document.getElementById('currentLevel').value;
+            const weekly_rate = document.getElementById('weeklyRate').value;
+
+            if (!skill_id) {
+                showAlert('Please select a skill.', 'error'); return;
+            }
+
+            const res = await API.addMySkill({
+                skill_id: parseInt(skill_id),
+                current_level: parseFloat(current_level),
+                weekly_rate: parseFloat(weekly_rate)
+            });
+
+            if (res.ok) {
+                closeAddModal();
+                showAlert('✅ Skill added!', 'success');
+                loadAll();
+            } else {
+                showAlert(res.data.message || 'Failed to add skill.', 'error');
+            }
+        }
+
+        // ── Update Skill ─────────────────────────────────
+        async function updateSkill() {
+            const id = document.getElementById('editSkillId').value;
+            const level = document.getElementById('editCurrentLevel').value;
+            const rate = document.getElementById('editWeeklyRate').value;
+
+            const res = await API.updateMySkill(id, {
+                current_level: parseFloat(level),
+                weekly_rate: parseFloat(rate)
+            });
+
+            if (res.ok) {
+                closeEditModal();
+                showAlert('✅ Skill updated!', 'success');
+                loadAll();
+            } else {
+                showAlert('Failed to update skill.', 'error');
+            }
+        }
+
+        // ── Remove Skill ─────────────────────────────────
+        async function removeSkill(id) {
+            if (!confirm('Remove this skill from your profile?')) return;
+
+            const res = await API.deleteMySkill(id);
+            if (res.ok) {
+                showAlert('✅ Skill removed!', 'success');
+                loadAll();
+            } else {
+                showAlert('Failed to remove skill.', 'error');
+            }
+        }
+
+        // ── Show Alert ───────────────────────────────────
+        function showAlert(msg, type) {
+            const el = document.getElementById('pageAlert');
+            el.textContent = msg;
+            el.className = `alert alert-${type} show`;
+            setTimeout(() => el.className = 'alert', 3000);
+        }
+
+        loadAll();
+    </script>
+
+</body>
+
+</html>

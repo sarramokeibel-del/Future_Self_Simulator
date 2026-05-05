@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Progress — Future Self Simulator</title>
+    <link rel="stylesheet" href="css/style.css" />
+</head>
+
+<body>
+
+    <div class="app-layout">
+
+        <!-- ── Sidebar ── -->
+        <aside class="sidebar">
+            <div class="sidebar-logo">
+                <h2>🚀 Future Self Simulator</h2>
+                <span>Your growth journey</span>
+            </div>
+            <nav class="sidebar-nav">
+                <a href="dashboard.html" class="nav-item">
+                    <span class="icon">📊</span> Dashboard
+                </a>
+                <a href="goals.html" class="nav-item">
+                    <span class="icon">🎯</span> Goals
+                </a>
+                <a href="skills.html" class="nav-item">
+                    <span class="icon">⚡</span> Skills
+                </a>
+                <a href="plans.html" class="nav-item">
+                    <span class="icon">📋</span> Plans
+                </a>
+                <a href="progress.html" class="nav-item active">
+                    <span class="icon">📈</span> Progress
+                </a>
+                <a href="future-cv.html" class="nav-item">
+                    <span class="icon">📄</span> Future CV
+                </a>
+            </nav>
+            <div class="sidebar-footer">
+                <div class="user-info">
+                    <div class="avatar" id="userAvatar">S</div>
+                    <div>
+                        <div class="name" id="userName">Loading...</div>
+                        <div class="email" id="userEmail"></div>
+                    </div>
+                </div>
+                <button class="btn-logout" onclick="handleLogout()">🚪 Logout</button>
+            </div>
+        </aside>
+
+        <!-- ── Main Content ── -->
+        <main class="main-content">
+
+            <div class="page-header">
+                <div>
+                    <h1>📈 My Progress</h1>
+                    <p>Log your weekly learning hours and track your growth</p>
+                </div>
+                <button class="btn btn-primary" style="width:auto;" onclick="openModal()">
+                    + Log This Week
+                </button>
+            </div>
+
+            <div class="alert" id="pageAlert"></div>
+
+            <!-- Summary Cards -->
+            <div id="summaryContainer">
+                <div class="spinner"></div>
+            </div>
+
+            <!-- Progress Logs Table -->
+            <div class="card" style="margin-top:24px;">
+                <div class="card-header">
+                    <h3>📅 Weekly Log History</h3>
+                </div>
+                <div id="logsContainer">
+                    <div class="spinner"></div>
+                </div>
+            </div>
+
+        </main>
+    </div>
+
+    <!-- ── Log Progress Modal ── -->
+    <div class="modal-overlay" id="progressModal">
+        <div class="modal">
+            <button class="modal-close" onclick="closeModal()">✕</button>
+            <h3 id="modalTitle">📈 Log Weekly Progress</h3>
+
+            <input type="hidden" id="editLogId" />
+
+            <div class="form-group">
+                <label>Skill *</label>
+                <select id="logSkill">
+                    <option value="">-- Select skill --</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Week Date *</label>
+                <input type="date" id="logDate" />
+            </div>
+
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:12px;">
+                <div class="form-group">
+                    <label>Actual Hours</label>
+                    <input type="number" id="logActual" min="0" max="168" step="0.5" value="0" />
+                </div>
+                <div class="form-group">
+                    <label>Expected Hours</label>
+                    <input type="number" id="logExpected" min="0" max="168" step="0.5" value="0" />
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Current Level After This Week (0-10)</label>
+                <input type="number" id="logLevel" min="0" max="10" step="0.1" value="0" />
+            </div>
+
+            <div style="display:flex; gap:10px; margin-top:8px;">
+                <button class="btn btn-primary" style="flex:1;" onclick="saveLog()">
+                    💾 Save Log
+                </button>
+                <button class="btn btn-outline" style="flex:1;" onclick="closeModal()">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <script src="js/api.js"></script>
+    <script>
+        requireAuth();
+
+        const user = Auth.getUser();
+        document.getElementById('userName').textContent = user.name || 'User';
+        document.getElementById('userEmail').textContent = user.email || '';
+        document.getElementById('userAvatar').textContent =
+            (user.name || 'U').charAt(0).toUpperCase();
+
+        function handleLogout() {
+            Auth.clearSession();
+            window.location.href = 'index.html';
+        }
+
+        let editingId = null;
+
+        // ── Load Everything ──────────────────────────────
+        async function loadAll() {
+            const [summaryRes, logsRes, skillsRes] = await Promise.all([
+                API.getSummary(),
+                API.getProgress(),
+                API.getMySkills()
+            ]);
+
+            if (summaryRes.ok) renderSummary(summaryRes.data.data);
+            if (logsRes.ok) renderLogs(logsRes.data.data);
+            if (skillsRes.ok) populateSkillSelect(skillsRes.data.data);
+        }
+
+        // ── Render Summary Cards ─────────────────────────
+        function renderSummary(data) {
+            const el = document.getElementById('summaryContainer');
+
+            if (!data || data.length === 0) {
+                el.innerHTML = `
+        <div class="empty-state" style="margin-bottom:20px;">
+          <div class="icon">📊</div>
+          <p>No progress logged yet. Start by clicking <strong>Log This Week!</strong></p>
+        </div>`;
+                return;
+            }
+
+            el.innerHTML = `
+      <div style="display:grid;
+                  grid-template-columns:repeat(auto-fill,minmax(220px,1fr));
+                  gap:16px; margin-bottom:8px;">
+        ${data.map(s => {
+                const pct = Math.min(100, parseFloat(s.avg_progress_percentage) || 0);
+                const color =
+                    pct >= 80 ? '#28a745' :
+                        pct >= 50 ? '#ffc107' : '#dc3545';
+                return `
+            <div class="card" style="border-left:4px solid ${color};">
+              <div style="font-weight:700; font-size:0.95rem;
+                          color:#1A3C6E; margin-bottom:4px;">
+                ${s.skill_name}
+              </div>
+              <div style="font-size:0.78rem; color:#6c757d;
+                          margin-bottom:12px;">
+                ${s.category} · ${s.total_weeks_logged} weeks logged
+              </div>
+
+              <div style="display:flex; justify-content:space-between;
+                          font-size:0.82rem; margin-bottom:6px;">
+                <span style="color:#6c757d;">Avg. Progress</span>
+                <span style="font-weight:700; color:${color};">${pct}%</span>
+              </div>
+              <div class="progress-bar-wrap" style="margin-bottom:10px;">
+                <div class="progress-bar"
+                     style="width:${pct}%;
+                     background:linear-gradient(90deg,${color},${color}aa);">
+                </div>
+              </div>
+
+              <div style="display:grid; grid-template-columns:1fr 1fr;
+                          gap:6px; font-size:0.78rem; color:#6c757d;">
+                <div>✅ Actual: <strong>${s.total_actual_hours}h</strong></div>
+                <div>📌 Expected: <strong>${s.total_expected_hours}h</strong></div>
+                <div colspan="2">🎯 Latest Level: <strong>${s.latest_level}/10</strong></div>
+              </div>
+            </div>`;
+            }).join('')}
+      </div>`;
+        }
+
+        // ── Render Logs Table ────────────────────────────
+        function renderLogs(logs) {
+            const el = document.getElementById('logsContainer');
+
+            if (!logs || logs.length === 0) {
+                el.innerHTML = `
+        <div class="empty-state">
+          <div class="icon">📅</div>
+          <p>No logs yet. Click <strong>Log This Week</strong> to start!</p>
+        </div>`;
+                return;
+            }
+
+            el.innerHTML = `
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Week Date</th>
+              <th>Skill</th>
+              <th>Actual Hours</th>
+              <th>Expected Hours</th>
+              <th>Progress %</th>
+              <th>Level</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${logs.map(l => {
+                const pct = parseFloat(l.progress_percentage) || 0;
+                const pctColor =
+                    pct >= 80 ? '#28a745' :
+                        pct >= 50 ? '#ffc107' : '#dc3545';
+                const date = new Date(l.week_date)
+                    .toLocaleDateString('en-GB');
+                return `
+                <tr>
+                  <td>📅 ${date}</td>
+                  <td>
+                    <strong>${l.skill_name}</strong>
+                    <div style="font-size:0.75rem;color:#6c757d;">
+                      ${l.category}
+                    </div>
+                  </td>
+                  <td>${l.actual_hours}h</td>
+                  <td>${l.expected_hours}h</td>
+                  <td>
+                    <span style="font-weight:700; color:${pctColor};">
+                      ${pct}%
+                    </span>
+                  </td>
+                  <td>
+                    <span style="background:#e3f0fb; color:#1A3C6E;
+                                 padding:2px 8px; border-radius:99px;
+                                 font-weight:600; font-size:0.82rem;">
+                      ${l.actual_level}/10
+                    </span>
+                  </td>
+                  <td>
+                    <div style="display:flex; gap:6px;">
+                      <button class="btn btn-outline btn-sm"
+                        onclick="openEditModal(
+                          ${l.log_id},
+                          ${l.actual_hours},
+                          ${l.expected_hours},
+                          ${l.actual_level})">
+                        ✏️
+                      </button>
+                      <button class="btn btn-danger btn-sm"
+                        onclick="deleteLog(${l.log_id})">
+                        🗑️
+                      </button>
+                    </div>
+                  </td>
+                </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+      </div>`;
+        }
+
+        // ── Populate Skill Select ────────────────────────
+        function populateSkillSelect(skills) {
+            const sel = document.getElementById('logSkill');
+            sel.innerHTML = '<option value="">-- Select skill --</option>' +
+                (skills || []).map(s =>
+                    `<option value="${s.skill_id}">${s.skill_name}</option>`
+                ).join('');
+        }
+
+        // ── Modal Controls ───────────────────────────────
+        function openModal() {
+            editingId = null;
+            document.getElementById('modalTitle').textContent = '📈 Log Weekly Progress';
+            document.getElementById('editLogId').value = '';
+            document.getElementById('logDate').value =
+                new Date().toISOString().split('T')[0];
+            document.getElementById('logActual').value = 0;
+            document.getElementById('logExpected').value = 0;
+            document.getElementById('logLevel').value = 0;
+            document.getElementById('logSkill').value = '';
+            document.getElementById('progressModal').classList.add('show');
+        }
+
+        function openEditModal(id, actual, expected, level) {
+            editingId = id;
+            document.getElementById('modalTitle').textContent = '✏️ Edit Progress Log';
+            document.getElementById('editLogId').value = id;
+            document.getElementById('logActual').value = actual;
+            document.getElementById('logExpected').value = expected;
+            document.getElementById('logLevel').value = level;
+            document.getElementById('progressModal').classList.add('show');
+        }
+
+        function closeModal() {
+            document.getElementById('progressModal').classList.remove('show');
+        }
+
+        // ── Save Log ─────────────────────────────────────
+        async function saveLog() {
+            const actual = document.getElementById('logActual').value;
+            const expected = document.getElementById('logExpected').value;
+            const level = document.getElementById('logLevel').value;
+
+            let res;
+
+            if (editingId) {
+                res = await API.updateProgress(editingId, {
+                    actual_hours: parseFloat(actual),
+                    expected_hours: parseFloat(expected),
+                    actual_level: parseFloat(level)
+                });
+            } else {
+                const skill_id = document.getElementById('logSkill').value;
+                const date = document.getElementById('logDate').value;
+
+                if (!skill_id || !date) {
+                    showAlert('Please select a skill and date.', 'error');
+                    return;
+                }
+
+                res = await API.logProgress({
+                    skill_id: parseInt(skill_id),
+                    week_date: date,
+                    actual_hours: parseFloat(actual),
+                    expected_hours: parseFloat(expected),
+                    actual_level: parseFloat(level)
+                });
+            }
+
+            if (res.ok) {
+                closeModal();
+                showAlert(
+                    editingId ? '✅ Log updated!' : '✅ Progress logged!',
+                    'success'
+                );
+                loadAll();
+            } else {
+                showAlert(res.data.message || 'Failed to save log.', 'error');
+            }
+        }
+
+        // ── Delete Log ───────────────────────────────────
+        async function deleteLog(id) {
+            if (!confirm('Delete this progress log?')) return;
+
+            const res = await API.deleteProgress(id);
+            if (res.ok) {
+                showAlert('✅ Log deleted!', 'success');
+                loadAll();
+            } else {
+                showAlert('Failed to delete log.', 'error');
+            }
+        }
+
+        // ── Show Alert ───────────────────────────────────
+        function showAlert(msg, type) {
+            const el = document.getElementById('pageAlert');
+            el.textContent = msg;
+            el.className = `alert alert-${type} show`;
+            setTimeout(() => el.className = 'alert', 3000);
+        }
+
+        // Set default date to today
+        document.getElementById('logDate').value =
+            new Date().toISOString().split('T')[0];
+
+        loadAll();
+    </script>
+
+</body>
+
+</html>
